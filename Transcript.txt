@@ -1271,3 +1271,20 @@ The actual base package is `com.sigi.aicalculator`. DTOs are in `controller.dto`
 EXECUTION RECORD
 Added README Structure section describing com.sigi.aicalculator/config, controller (controller.dto), service, model, validation, exception, and logging (including the request filter), with mirrored test responsibilities and services independent of HTTP. Did not claim a nonexistent support/filter package or move classes. Added Future improvement — not implemented: Add a simple UI for the calculator. No UI implementation was added.
 Reviewed production diffs for the approved runtime logging update and checked whitespace outside the verbatim transcript. Preparing to stage only approved source/tests/resources, README, Postman collection, and transcript. The personal questionnaire, IDE data, local JDK, and build outputs remain excluded.
+
+EXECUTION RECORD
+Staged 25 approved changed/new files. Verified the staged paths were only source/tests/resources, README, Postman collection, and transcript. Confirmed the questionnaire PDF remains on disk and is ignored, alongside IDE data, JDK tools, and build output. Staged whitespace checks passed outside the verbatim transcript.
+Created commit 6e6e211: Add runtime log control and 17-case Postman workflow. Successfully pushed codex/initial-submission to Sigi-L/AICalculator, fast-forwarding the remote from 32def1d to 6e6e211.
+
+ASSISTANT — Progress update
+The approved update is pushed in commit `6e6e211`, including the runtime logging code, README sections, 17-case collection, and transcript. I’ll now sync the final publication note in the transcript and confirm the working tree is clean and matches GitHub.
+
+EXECUTION RECORD
+Prepared this final publication note and response for a transcript-only sync commit. The sync will be pushed, then remote/local commit equality and clean status will be verified before returning the response. No application changes or UI implementation were introduced in this publication step. Existing passing verification remains 348 Java cases and 17 collection cases / 94 checks. ZIP packaging remains outside this scope.
+
+ASSISTANT
+Committed and pushed to [Sigi-L/AICalculator](https://github.com/Sigi-L/AICalculator) on `codex/initial-submission`.
+
+Included runtime log-level control, the 17-case Postman collection, updated tests and transcript, and README sections for **Structure** and **Future improvement — not implemented: simple UI**.
+
+Verified baseline: **348 Java tests** and **17 collection cases / 94 checks** passed. The working tree is clean and matches GitHub.
