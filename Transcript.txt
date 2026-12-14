@@ -1288,3 +1288,60 @@ Committed and pushed to [Sigi-L/AICalculator](https://github.com/Sigi-L/AICalcul
 Included runtime log-level control, the 17-case Postman collection, updated tests and transcript, and README sections for **Structure** and **Future improvement — not implemented: simple UI**.
 
 Verified baseline: **348 Java tests** and **17 collection cases / 94 checks** passed. The working tree is clean and matches GitHub.
+
+
+REVIEW PHASE — retained review record
+USER
+Please review the calculator code and tests before we create the final ZIP. Report any issues and suggested fixes, but do not change anything without my approval.
+The final ZIP should include the calculator code and related files, read me, Transcript and also the ignored pdf. The name will be AI_Calculator_By_Sigalit_Lahiany_023087794
+
+EXECUTION RECORD (summary of review activity; not a verbatim reconstruction of intermediate messages)
+Read-only inspection covered production code, tests, configuration, README and Postman material. No application/test modifications or archive creation. Existing verification baseline: 348 Java cases and 17 Postman cases / 94 checks; Maven and collection suites were not rerun for this review. Two focused probes ran against existing compiled classes and dependencies using anonymous in-memory Java source. Initial /dev/stdin source-launch attempt failed because the launcher required seekable input; anonymous memfd input succeeded without writing source artifacts.
+Probe results: pretty-print-enabled ObjectMapper produced raw newlines in log previews. Simulated logging backend partially changed to DEBUG, failed, and then failed rollback; after backend recovery, PATCH INFO returned INFO while actual backend stayed DEBUG. Concurrency controller test can pass with writer completed before requests begin. Ignored PDF is present. Requested ZIP basename recorded; no ZIP created.
+
+USER
+please provide status
+
+ASSISTANT
+The review is nearly complete. No arithmetic defect found so far. I identified:
+- Logging recovery issue: if changing the log level and restoring it both fail, a later successful request can report a level different from the actual level.
+- Logging formatting issue: enabling JSON pretty-printing can produce multiline log entries.
+- Test gap: the concurrency test can pass without requests actually overlapping configuration changes.
+I’m finishing the findings and suggested fixes. No code or tests have been changed, and no ZIP has been created.
+The final archive will be named AI_Calculator_By_Sigalit_Lahiany_023087794.zip and will include the ignored PDF.
+
+USER
+Please finish the review and provide the findings with suggested fixes before we make any changes.
+
+ASSISTANT — Progress
+I’ll finalize the findings with file references, severity, and suggested fixes. I won’t change the implementation or create the ZIP.
+
+ASSISTANT — Progress
+The review is complete: two logging issues were reproduced, and one concurrency test needs stronger coordination. I found no arithmetic defect. I’m recording the findings in the Transcript under your standing documentation instruction; application files and tests remain unchanged.
+
+ASSISTANT — Final review findings
+1. Medium: CalculatorConfigService.java:38 skips log backend application when requested level equals stored snapshot. If DEBUG partially applies and both application and rollback throw, snapshot stays INFO but actual backend can stay DEBUG. Once backend heals, PATCH INFO can succeed without restoring INFO. Suggested fix: track uncertain backend state and reconcile before successful response; add partial-apply/failed-rollback/recovered-backend/same-level-retry regression test. Existing failedBackendRecoveryPreservesBothFailureCauses test checks causes and snapshot but not actual backend state or retry.
+2. Low: LogPayloadFormatter.java:134 inherits ObjectMapper pretty-printing, producing raw newlines when INDENT_OUTPUT is enabled. Default configuration is unaffected. Suggested fix: use a dedicated compact JSON writer and add regression coverage with pretty-print-enabled mapper.
+3. Low, test gap: CalculationControllerTest.java:232 does not guarantee overlapping requests and updates; writer can finish before first request and test still passes. Suggested fix: coordinate with latches/barriers and controlled updates so both configurations are exercised and inconsistent snapshots rejected. No production concurrency defect established.
+No arithmetic defect found. Full test suites not rerun; prior baseline remains 348 Java cases and 17 Postman cases / 94 checks. Only Transcript updated under standing instruction. No implementation fixes, commits, pushes or ZIP creation. Suggested order: logging recovery, compact logging, concurrency test. Final ZIP pending approval; include ignored PDF explicitly.
+
+
+USER
+seems that the issues do not effect the main calculator actions, is it correct?
+
+ASSISTANT
+Correct. None of these findings affects the core arithmetic operations or normal operand validation.
+- The recovery issue requires both a log-level change and its rollback to fail.
+- Multiline logs occur only when JSON pretty-printing is enabled.
+- The concurrency finding concerns test reliability; no production concurrency defect was found.
+Based on the review and existing passing tests, the main calculator functionality works as intended.
+
+USER
+Let's leave these issues as they. Please create the final ZIP named AI_Calculator_By_Sigalit_Lahiany_023087794.zip, including the code, tests, README, updated Transcript, Postman collection and ignored PDF.
+Since createing the zip will make the Transcript record irrelevant,  make sure before that all changes are commited and pushed
+
+ASSISTANT
+I’ll leave the reviewed issues unchanged, update the Transcript, commit and push it with any pending project changes, then create the ZIP including the ignored PDF. I’ll verify the archive’s contents and keep build outputs, local tools, and Git metadata out of it.
+
+EXECUTION RECORD — final submission preparation
+Only Transcript.txt has pending tracked changes; reviewed issues are intentionally retained by user decision. Repository: https://github.com/Sigi-L/AICalculator, branch codex/initial-submission. PDF exists, remains ignored in Git, and is explicitly authorized for inclusion in submission ZIP only. Package will contain all 53 tracked project files plus the PDF under one AICalculator directory. ZIP destination is the repository's parent directory, named AI_Calculator_By_Sigalit_Lahiany_023087794.zip. No application changes or new tests are needed for packaging; previous verification baseline remains 348 Java cases and 17 Postman cases / 94 checks. Finalization order: save this transcript, commit, push and verify remote/local equality and clean tracked state; only then create ZIP, check CRC and exact file membership, and compare every archived byte with its source. This record is intentionally frozen before commit/push/archive creation as requested; packaging results will be reported in chat without modifying the frozen transcript afterward. If any finalization step fails, the record will be corrected before retrying.
