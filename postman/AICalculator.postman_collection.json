@@ -1,0 +1,684 @@
+{
+  "info": {
+    "_postman_id": "97177a0a-838a-44ef-9f0f-b632036990d8",
+    "name": "AICalculator — 15 main cases",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run the entire collection, starting at request 01. Config and Calculator folders group endpoints; scripts preserve the numbered execution order across folders: capture/apply settings, calculator cases, rollback checks, restore. Run the whole collection rather than an individual folder for the complete workflow. Requirements are read-only; snapshot/restore sends only the three writable settings. Set baseUrl for your running app."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080",
+      "type": "string"
+    },
+    {
+      "key": "testConfig",
+      "value": "{\"MAX_INTEGER_DIGITS\":3,\"MAX_FRACTION_DIGITS\":2,\"DIVISION_SCALE\":2}",
+      "type": "string"
+    },
+    {
+      "key": "originalConfig",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Response is JSON\", function () {",
+          "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+          "});",
+          "const traceId = pm.response.headers.get(\"X-Trace-Id\");",
+          "pm.test(\"Response has a UUID trace ID\", function () {",
+          "    pm.expect(traceId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+          "});",
+          "if (pm.response.code >= 400) {",
+          "    pm.test(\"Error trace ID matches the header\", function () {",
+          "        pm.expect(pm.response.json().traceId).to.equal(traceId);",
+          "    });",
+          "}",
+          "if (pm.response.code === 200 && pm.response.json().requirements) {",
+          "    pm.test(\"Requirements match returned settings and API fields\", function () {",
+          "        const body = pm.response.json();",
+          "        pm.expect(body.requirements.requiredFields).to.eql([\"left\",\"operation\",\"right\"]);",
+          "        pm.expect(body.requirements.fieldType).to.equal(\"string\");",
+          "        pm.expect(body.requirements.validOperators).to.eql([\"+\",\"-\",\"*\",\"/\"]);",
+          "        pm.expect(body.requirements.maximumIntegerDigits).to.equal(body.MAX_INTEGER_DIGITS);",
+          "        pm.expect(body.requirements.maximumFractionDigits).to.equal(body.MAX_FRACTION_DIGITS);",
+          "    });",
+          "}",
+          "if (pm.response.code >= 400) {",
+          "    pm.test(\"Error details do not expose parser reasons\", function () {",
+          "        pm.expect(pm.response.json().errors.some(function (e) { return Object.prototype.hasOwnProperty.call(e,\"reason\"); })).to.equal(false);",
+          "    });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Config",
+      "description": "Configuration setup, rollback checks, and restoration. Run the whole collection to include the Calculator cases before cleanup.",
+      "item": [
+        {
+          "name": "01 — Get and save original configuration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/config"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"originalConfig\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "    const body = pm.response.json();",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
+                  "    pm.collectionVariables.set(\"originalConfig\", JSON.stringify(writable));",
+                  "}",
+                  "pm.test(\"Settings and read-only requirements returned\", function () {",
+                  "    pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"DIVISION_SCALE\",\"MAX_FRACTION_DIGITS\",\"MAX_INTEGER_DIGITS\",\"requirements\"]);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000002\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000001"
+        },
+        {
+          "name": "02 — Apply explicit test configuration",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/config",
+            "body": {
+              "mode": "raw",
+              "raw": "{{testConfig}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"originalConfig\")) { throw new Error(\"Run request 01 before changing settings.\"); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Test configuration applied\", function () {",
+                  "    const body = pm.response.json();",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
+                  "    pm.expect(writable).to.eql(JSON.parse(pm.collectionVariables.get(\"testConfig\")));",
+                  "});",
+                  "pm.test(\"Operand bounds match explicit test settings\", function () {",
+                  "    pm.expect(pm.response.json().requirements.minimumOperand).to.equal(\"-999.99\");",
+                  "    pm.expect(pm.response.json().requirements.maximumOperand).to.equal(\"999.99\");",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000003\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000002"
+        },
+        {
+          "name": "13 — Invalid partial update changes nothing",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/config",
+            "description": "The valid integer-digit update must also be rejected because DIVISION_SCALE is invalid. Request 14 checks rollback.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"MAX_INTEGER_DIGITS\":2,\"DIVISION_SCALE\":101}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Actionable error\", function () {",
+                  "    pm.expect(pm.response.json().code).to.equal(\"VALIDATION_FAILED\");",
+                  "    const detail = pm.response.json().errors.find(function (e) { return e.field === \"DIVISION_SCALE\" && e.code === \"CONFIG_OUT_OF_RANGE\"; });",
+                  "    pm.expect(Boolean(detail && detail.message)).to.equal(true);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000014\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000013"
+        },
+        {
+          "name": "14 — Verify invalid update rollback",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/config"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"All test settings unchanged\", function () {",
+                  "    const body = pm.response.json();",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
+                  "    pm.expect(writable).to.eql(JSON.parse(pm.collectionVariables.get(\"testConfig\")));",
+                  "});",
+                  "pm.test(\"Operand bounds match explicit test settings\", function () {",
+                  "    pm.expect(pm.response.json().requirements.minimumOperand).to.equal(\"-999.99\");",
+                  "    pm.expect(pm.response.json().requirements.maximumOperand).to.equal(\"999.99\");",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000015\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000014"
+        },
+        {
+          "name": "15 — Restore original configuration",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/config",
+            "body": {
+              "mode": "raw",
+              "raw": "{{originalConfig}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"originalConfig\")) { throw new Error(\"Run request 01 to capture the original settings first.\"); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Original settings restored\", function () {",
+                  "    const body = pm.response.json();",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
+                  "    pm.expect(writable).to.eql(JSON.parse(pm.collectionVariables.get(\"originalConfig\")));",
+                  "});",
+                  "pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000015"
+        }
+      ]
+    },
+    {
+      "name": "Calculator",
+      "description": "Four operations and main calculation errors. The whole-collection run applies explicit test settings first.",
+      "item": [
+        {
+          "name": "03 — Addition and trailing-zero formatting",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"12.50\",\"operation\":\"+\",\"right\":\"-2\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Calculation result\", function () {",
+                  "    pm.expect(pm.response.json()).to.eql({result:\"10.5\"});",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000004\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000003"
+        },
+        {
+          "name": "04 — Subtraction with negative result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"2\",\"operation\":\"-\",\"right\":\"5\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Calculation result\", function () {",
+                  "    pm.expect(pm.response.json()).to.eql({result:\"-3\"});",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000005\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000004"
+        },
+        {
+          "name": "05 — Multiplication with negative operands",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"-2.5\",\"operation\":\"*\",\"right\":\"-4\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Calculation result\", function () {",
+                  "    pm.expect(pm.response.json()).to.eql({result:\"10\"});",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000006\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000005"
+        },
+        {
+          "name": "06 — Division with configured rounding",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"1\",\"operation\":\"/\",\"right\":\"3\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Calculation result\", function () {",
+                  "    pm.expect(pm.response.json()).to.eql({result:\"0.33\"});",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000007\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000006"
+        },
+        {
+          "name": "07 — Division by zero",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"1\",\"operation\":\"/\",\"right\":\"0\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Actionable error\", function () {",
+                  "    pm.expect(pm.response.json().code).to.equal(\"DIVISION_BY_ZERO\");",
+                  "    const detail = pm.response.json().errors.find(function (e) { return e.field === \"right\" && e.code === \"DIVISION_BY_ZERO\"; });",
+                  "    pm.expect(Boolean(detail && detail.message)).to.equal(true);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000008\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000007"
+        },
+        {
+          "name": "08 — Missing operand",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"1\",\"operation\":\"+\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Actionable error\", function () {",
+                  "    pm.expect(pm.response.json().code).to.equal(\"VALIDATION_FAILED\");",
+                  "    const detail = pm.response.json().errors.find(function (e) { return e.field === \"right\" && e.code === \"OPERAND_REQUIRED\"; });",
+                  "    pm.expect(Boolean(detail && detail.message)).to.equal(true);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000009\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000008"
+        },
+        {
+          "name": "09 — Unsupported operation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"1\",\"operation\":\"%\",\"right\":\"2\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Actionable error\", function () {",
+                  "    pm.expect(pm.response.json().code).to.equal(\"VALIDATION_FAILED\");",
+                  "    const detail = pm.response.json().errors.find(function (e) { return e.field === \"operation\" && e.code === \"UNSUPPORTED_OPERATION\"; });",
+                  "    pm.expect(Boolean(detail && detail.message)).to.equal(true);",
+                  "});",
+                  "pm.test(\"Allowed operation symbols listed\", function () {",
+                  "    pm.expect(pm.response.json().errors[0].allowedValues).to.eql([\"+\",\"-\",\"*\",\"/\"]);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000010\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000009"
+        },
+        {
+          "name": "10 — Scientific notation and decimal comma rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"1e3\",\"operation\":\"+\",\"right\":\"1,5\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Both format errors returned\", function () {",
+                  "    pm.expect(pm.response.json().errors.map(function (e) { return e.code; })).to.eql([\"INVALID_NUMBER_FORMAT\",\"INVALID_NUMBER_FORMAT\"]);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000011\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000010"
+        },
+        {
+          "name": "11 — Integer and fractional digit limits",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":\"1000.001\",\"operation\":\"+\",\"right\":\"0\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Both limits explained\", function () {",
+                  "    const errors = pm.response.json().errors;",
+                  "    pm.expect(errors.map(function (e) { return e.code; })).to.eql([\"MAX_INTEGER_DIGITS_EXCEEDED\",\"MAX_FRACTION_DIGITS_EXCEEDED\"]);",
+                  "    pm.expect(errors[0].maximum).to.equal(3);",
+                  "    pm.expect(errors[1].maximum).to.equal(2);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000012\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000011"
+        },
+        {
+          "name": "12 — Numeric JSON operand rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calculations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"left\":1,\"operation\":\"+\",\"right\":\"2\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Actionable error\", function () {",
+                  "    pm.expect(pm.response.json().code).to.equal(\"INVALID_REQUEST\");",
+                  "    const detail = pm.response.json().errors.find(function (e) { return e.field === \"left\" && e.code === \"INVALID_FIELD_TYPE\"; });",
+                  "    pm.expect(Boolean(detail && detail.message)).to.equal(true);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000013\");"
+                ]
+              }
+            }
+          ],
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000012"
+        }
+      ]
+    }
+  ]
+}
