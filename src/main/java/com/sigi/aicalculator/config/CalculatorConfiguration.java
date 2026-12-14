@@ -1,6 +1,8 @@
 package com.sigi.aicalculator.config;
 
 import com.sigi.aicalculator.model.CalculatorSettings;
+import com.sigi.aicalculator.model.RuntimeConfiguration;
+import com.sigi.aicalculator.service.ApplicationLogLevelController;
 import com.sigi.aicalculator.service.CalculatorService;
 import com.sigi.aicalculator.service.CalculationRequirementsService;
 import com.sigi.aicalculator.service.CalculatorConfigService;
@@ -27,13 +29,19 @@ public class CalculatorConfiguration {
     }
 
     @Bean
+    RuntimeConfiguration startupRuntimeConfiguration(CalculatorSettings settings, CalculatorProperties properties) {
+        return new RuntimeConfiguration(settings, properties.logLevel());
+    }
+
+    @Bean
     SettingsValidator settingsValidator() {
         return new SettingsValidator();
     }
 
     @Bean
-    CalculatorConfigService calculatorConfigService(CalculatorSettings startupSettings, SettingsValidator validator) {
-        return new CalculatorConfigService(startupSettings, validator);
+    CalculatorConfigService calculatorConfigService(RuntimeConfiguration startupConfiguration, SettingsValidator validator,
+                                                  ApplicationLogLevelController logLevels) {
+        return new CalculatorConfigService(startupConfiguration, validator, logLevels);
     }
 
     @Bean
@@ -54,8 +62,8 @@ public class CalculatorConfiguration {
     @Bean
     ApplicationRunner logStartupSettings(CalculatorProperties properties, OperandValidationProperties inputProperties) {
         return args -> LOGGER.info(
-                "Calculator startup settings: MAX_INTEGER_DIGITS={}, MAX_FRACTION_DIGITS={}, DIVISION_SCALE={}, MAX_OPERAND_LENGTH={}",
+                "Calculator startup settings: MAX_INTEGER_DIGITS={}, MAX_FRACTION_DIGITS={}, DIVISION_SCALE={}, MAX_OPERAND_LENGTH={}, LOG_LEVEL={}",
                 properties.maxIntegerDigits(), properties.maxFractionDigits(), properties.divisionScale(),
-                inputProperties.maxOperandLength());
+                inputProperties.maxOperandLength(), properties.logLevel());
     }
 }

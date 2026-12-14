@@ -25,7 +25,7 @@ public class CalculationController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public CalculationResponse calculate(@RequestBody CalculationRequest request) {
-        CalculatorSettings settings = configService.getSettings();
+        CalculatorSettings settings = configService.getConfiguration().calculatorSettings();
         String result = calculatorService.calculate(request.left(), request.operation(), request.right(), settings);
         return new CalculationResponse(result);
     }

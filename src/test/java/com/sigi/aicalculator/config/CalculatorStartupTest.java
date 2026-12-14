@@ -2,6 +2,7 @@ package com.sigi.aicalculator.config;
 
 import com.sigi.aicalculator.exception.CalculatorException;
 import com.sigi.aicalculator.model.CalculatorSettings;
+import com.sigi.aicalculator.model.ApplicationLogLevel;
 import com.sigi.aicalculator.service.CalculatorService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
         "calculator.max-integer-digits=7",
         "calculator.max-fraction-digits=3",
         "calculator.division-scale=4",
-        "calculator-input.max-operand-length=1200"
+        "calculator-input.max-operand-length=1200", "calculator.log-level=INFO"
 })
 class CalculatorStartupTest {
 
@@ -29,7 +30,7 @@ class CalculatorStartupTest {
 
     @Test
     void loadsExplicitTestSettingsIndependentlyOfApplicationDefaults() {
-        assertThat(properties).isEqualTo(new CalculatorProperties(7, 3, 4));
+        assertThat(properties).isEqualTo(new CalculatorProperties(7, 3, 4, ApplicationLogLevel.INFO));
         assertThat(settings).isEqualTo(new CalculatorSettings(7, 3, 4));
     }
 

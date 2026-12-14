@@ -1058,3 +1058,216 @@ Published to [Sigi-L/AICalculator](https://github.com/Sigi-L/AICalculator).
 - Verification: **298 Java tests** and **15 collection cases / 81 assertions** passed.
 
 Ready for your final checks and code review. ZIP packaging remains separate.
+
+USER
+
+notice the the postman request names desc the case they test, especially in the config folder.
+in addition, can you ad to config debug level to enable to control the logs level.
+
+ASSISTANT — Progress update
+I’ll review the Postman names and logging configuration, then propose the changes before editing. I’ll update the transcript as usual.
+
+EXECUTION RECORD
+Read-only inspection reviewed all 15 Postman case names, application.properties, and the configuration validator. Config currently accepts only three integer settings; no explicit application log-level setting is present. Prepared naming improvements and proposed an application-only runtime LOG_LEVEL field, pending approval. No production, collection, or Git changes were made.
+
+ASSISTANT
+I’ll make the names state the expected behavior. For the Config folder, I propose:
+
+- **GET — Returns current settings and read-only requirements**
+- **PATCH — Applies valid settings and returns updated requirements**
+- **PATCH — Rejects invalid division scale; changes nothing**
+- **GET — Confirms all settings survived the rejected patch**
+- **PATCH — Restores the original settings**
+
+Calculator names will likewise identify the result or rejection being tested. The collection will remain at 15 cases.
+
+For log control, I recommend an editable `LOG_LEVEL` field through GET/PATCH:
+
+```json
+{"LOG_LEVEL":"DEBUG"}
+```
+
+Proposed behavior:
+- Startup default comes from configuration: `INFO`.
+- Allow `DEBUG`, `INFO`, `WARN`, and `ERROR`, affecting application logs.
+- Apply runtime changes immediately; restart restores the startup value.
+- Invalid patches change neither the settings nor the log level.
+- Put technical request diagnostics at DEBUG; retain normal request summaries at INFO and failures at WARN/ERROR.
+
+This would update configuration validation/service/response handling, logging, tests, the collection, and the short README. Verification will cover filtering, immediate changes, invalid-update rollback, and restoration.
+
+**Do you approve this scope, including runtime log-level updates?** If you prefer startup-only control, say so. No implementation or Git changes have been made.
+
+TRANSCRIPT NOTE
+The preceding proposed response was recorded as a draft before an additional user message arrived. The consolidated response below is the response delivered for these requests.
+
+USER
+let me know if you think we need more postman cases to cover main cases
+
+ASSISTANT — Progress update
+The current 15 cases cover the main calculator behavior. If we add runtime log-level control, I recommend one separate case for an invalid log level and rollback. A valid level change and restoration can fit into the existing setup and cleanup requests, bringing the total to 16. I’ll include that option in the proposed scope.
+
+ASSISTANT
+The current **15 cases cover the main calculator behavior**. Most additional edge cases belong in the Java tests.
+
+For runtime log-level control, I recommend **one additional case**, bringing the collection to **16**:
+
+- Extend the existing valid PATCH case to set `LOG_LEVEL: "DEBUG"`.
+- Add **“PATCH — Rejects invalid log level; preserves all settings”**, including a valid numeric change to verify atomic rollback.
+- Extend cleanup to restore the original log level.
+
+I’ll also make request names describe their expected behavior, especially in Config—for example, **“PATCH — Updates supplied fields and preserves omitted settings.”**
+
+Proposed log-level behavior:
+- Startup default `INFO`, loaded from configuration.
+- GET/PATCH supports `DEBUG`, `INFO`, `WARN`, and `ERROR` for application logs.
+- Changes apply immediately; restart restores the startup value.
+- Invalid patches leave both limits and logging unchanged.
+- Technical diagnostics use DEBUG; summaries and failures retain appropriate INFO/WARN/ERROR levels.
+
+This affects configuration handling, logging, tests, Postman, and the short README. **Do you approve runtime log-level control and increasing the collection to 16 cases?** Implementation and Git updates will wait for approval.
+
+USER
+approve, please implement runtime log level control and update the Postman collection to 16 cases with clear request names.
+
+ASSISTANT — Progress update
+I’ll add runtime `LOG_LEVEL` control, rename the Postman requests to describe their expected behavior, and add the invalid-log-level rollback case for a total of 16. I’ll update the tests, short README, and transcript, then verify filtering, atomic updates, and restoration. Git commits and pushes remain outside this approval.
+
+EXECUTION RECORD
+Read the working agreement, current runtime/numeric configuration, startup properties, logging wiring, controllers/DTOs, and relevant tests. Confirmed the pre-existing local change was the transcript only. Consulted the official Spring Boot 3.5 LoggingSystem/log-level documentation. No dependencies were added.
+
+ASSISTANT — Progress update
+I’ll keep the log level in the runtime configuration alongside the numeric settings, leaving arithmetic code independent of logging. PATCH will validate the full candidate before applying changes. A small logging adapter will limit changes to this application’s loggers; if applying a level fails, the service will preserve the settings and attempt to restore the previous level.
+
+EXECUTION RECORD
+Added ApplicationLogLevel enum (DEBUG, INFO, WARN, ERROR), immutable RuntimeConfiguration (numeric snapshot plus level), ApplicationLogLevelController interface, and SpringBootLogLevelController adapter scoped to com.sigi.aicalculator. CalculatorSettings remains arithmetic-only. Extended startup properties with required calculator.log-level; its INFO default is supplied only by application.properties. Standard application logger startup configuration references this property.
+Updated SettingsValidator to merge/validate the complete runtime snapshot, including exact uppercase string log levels, omission preservation, null/type/unsupported-value errors, and combined error collection. Updated CalculatorConfigService to synchronize publication/read access, validate all fields before logging side effects, apply the candidate level before publication, restore the previous level if backend application fails, and preserve original/suppressed failure causes if restoration also fails. GET/PATCH return LOG_LEVEL and requirements from one snapshot. Calculation requests still use the current immutable arithmetic settings.
+Moved technical request diagnostics to guarded DEBUG logging; retained INFO normal summaries, WARN client failures, and ERROR server failures. Extended bounded logging previews to recognize supported log levels and redact invalid values. Numeric configuration defaults are not hardcoded in calculation logic.
+
+ASSISTANT — Progress update
+The runtime configuration changes are in place. I’m adapting the existing tests and adding checks for immediate filtering at each supported level, invalid-patch rollback, and logging-backend recovery. The Postman collection will add one case, retain the prior cases, and restore the original log level during cleanup.
+
+EXECUTION RECORD
+Adapted existing runtime configuration tests to the new immutable snapshot and explicit test log levels, preserving prior numeric/arithmetic cases. Added startup-level binding/rejection/missing-value cases; exact runtime enum/type/null validation; immediate application and omission preservation; rollback for invalid numeric/log-level combinations; logging-backend partial-failure restoration and suppressed recovery errors; restart restoration; real HTTP/log filtering at all four levels; DEBUG-only diagnostics; and unchanged root/framework logging. Logging tests reset application levels after each case. Pure arithmetic tests remain independent of logging/configuration defaults.
+Java 21 mvn -B clean verify passed on the first run: 348 tests, 0 failures, 0 errors, 0 skipped. Full build log: /tmp/aicalculator-runtime-loglevel-build.log. Existing expected negative-test and Mockito diagnostics remain. No tests were weakened or skipped.
+
+ASSISTANT — Progress update
+The Java build passed all **348 tests**, including immediate level filtering, rollback, restart behavior, and application-only logger scope. I’m now updating the Postman names and scripts, then I’ll run all 16 cases against the packaged app and verify the logs and restart behavior over HTTP.
+
+EXECUTION RECORD
+Updated the collection to 16 cases grouped as Config (6) and Calculator (10). All request names state the HTTP method and expected result/rejection. Added request 14 for invalid LOG_LEVEL with an otherwise valid numeric change; existing invalid division-scale case also attempts a valid level change. Setup enables DEBUG with explicit test limits, GET confirms rollback, and final cleanup restores all four original writable fields. Read-only requirements are excluded from snapshots sent back in PATCH. Stable-ID workflow sequencing preserves setup → calculator cases → invalid numeric/log-level checks → GET rollback verification → restore. Official Postman v2.1 schema validation passed.
+Updated the short README with LOG_LEVEL, startup/default and allowed values, immediate application scope, severity filtering, backend recovery, and 16-case workflow. Git whitespace checks passed outside the verbatim transcript.
+Executed the 16 exported requests and their JavaScript tests against the packaged JAR through the temporary Node harness: all 16 cases and 87 checks passed, with original numeric settings and log level restored. Report: /tmp/aicalculator-runtime-loglevel-collection-results.json. Real HTTP/log inspection verified startup WARN from explicit configuration, immediate DEBUG technical diagnostics, ERROR suppression of normal summaries, and rollback when either the numeric or log-level part of a mixed patch is invalid. A fresh process restored the configured startup WARN level and numeric values. Logs: /tmp/aicalculator-runtime-loglevel-http.log and /tmp/aicalculator-runtime-loglevel-restart.log. Both temporary servers were stopped.
+Independently summed Surefire XML: 348 tests, zero failures/errors/skips, and verified collection report totals. No commits, pushes, ZIP packaging, dependency additions, or system Java changes were performed. The implemented changes and transcript remain local for review/approval of any Git synchronization.
+
+ASSISTANT
+Implemented runtime log-level control:
+
+```json
+{"LOG_LEVEL":"DEBUG"}
+```
+
+GET/PATCH supports `DEBUG`, `INFO`, `WARN`, and `ERROR`. Changes apply immediately; invalid updates preserve both settings and logging. Restart restores the configured startup level.
+
+The [Postman collection](/home/sigi/IdeaProjects/GitProjects/SigiProject/AICalculator/postman/AICalculator.postman_collection.json) now has **16 clearly named cases**: Config 6, Calculator 10.
+
+**Verification:** **348 Java tests** and **16 collection cases / 87 checks** passed, including filtering, rollback, and restart restoration. README and transcript are updated.
+
+Restart the app for this code update and re-import the collection. Changes are local; no commit or push was performed.
+
+USER
+add patch request to postman to change:
+please add to the read me file the path of the postman collection and git repository, not just link.
+also add to AI usage section that we use Codex and if possible also more detail about the use.
+Add also the test coverage to the read me file and try to make short and clear other sections other than AI usage .
+Do add full postman request (curl), one for update config and one for calculator.
+ 
+
+ASSISTANT — Progress update
+I’ll review the README and current Postman PATCH requests, then propose the edits. The “change:” line appears incomplete, so I’ll need the intended fields and values before adding that request. I’ll update the transcript only until the scope is approved.
+
+EXECUTION RECORD
+Read-only inspection reviewed README and existing PATCH requests. Existing setup updates all test settings through testConfig; the new request should explicitly demonstrate a partial update preserving DIVISION_SCALE. Reviewed Surefire reports: 348 automated Java cases, no failures/errors/skips. No percentage coverage report is present. No README, collection, application, or Git changes were made.
+
+USER
+&#x20;   "MAX_INTEGER_DIGITS": 3,\
+&#x20;   "MAX_FRACTION_DIGITS": 2,\
+&#x20;       "LOG_LEVEL": "DEBUG",
+
+ASSISTANT
+The new PATCH request will use:
+
+```json
+{
+  "MAX_INTEGER_DIGITS": 3,
+  "MAX_FRACTION_DIGITS": 2,
+  "LOG_LEVEL": "DEBUG"
+}
+```
+
+It will preserve `DIVISION_SCALE`. I propose naming it **“PATCH — Changes digit limits and enables DEBUG; preserves division scale.”** This adds a **17th case** in Config; I’ll adjust the workflow so the calculator checks and final restoration still work.
+
+For the README, I’ll:
+- Show the literal collection path `postman/AICalculator.postman_collection.json` and repository URL `https://github.com/Sigi-L/AICalculator`.
+- Include complete, copyable cURL commands for this PATCH and a calculation POST.
+- Add a concise test-coverage summary: **348 automated Java cases**, the behaviors tested, and report location. Percentage coverage has not been measured.
+- Expand **AI usage** to name **OpenAI Codex** and describe requirements clarification, design, implementation, test generation/refinement, failure diagnosis, user feedback/approval, and transcript maintenance.
+- Shorten the remaining sections while preserving setup and configuration instructions.
+
+I’ll verify the updated collection and both cURL examples. No application-code or Git changes are included.
+
+**Do you approve these README changes and increasing Postman to 17 cases?**
+
+USER
+approve, please update the README as proposed and add the 17th Postman case.
+
+ASSISTANT — Progress update
+I’ll update the README and add the partial PATCH case, keeping the calculator checks and final restoration in order. Then I’ll validate and run all 17 cases and both README cURL examples. I’ll update the transcript; no application-code or Git changes are included.
+
+EXECUTION RECORD
+Reviewed the current README, collection variables, request names, scripts, and sequencing. Added a distinct baseline setup (integer digits 4, fraction digits 3, division scale 2, INFO) followed by a literal partial PATCH containing exactly MAX_INTEGER_DIGITS=3, MAX_FRACTION_DIGITS=2, LOG_LEVEL=DEBUG. The new request verifies real changes to the supplied fields and preservation of omitted DIVISION_SCALE=2. Existing calculation and negative cases remain; stable-ID sequencing and visible numbering now run 01–17. Config contains 7 cases; Calculator contains 10. Cleanup still restores the original four writable fields without submitting read-only requirements.
+Reworked README with explicit project-relative collection path and literal GitHub URL, concise run/request/configuration sections, two complete cURL commands, and a test-coverage table based on the existing 348 passing JUnit cases. Clearly stated that line/branch coverage percentages have not been measured. Expanded AI usage to identify OpenAI Codex and describe requirements/design work, approved implementation, tests, diagnosis, developer feedback/approvals, HTTP/JavaScript harness verification, documentation, transcript maintenance, and developer responsibility for final review. No coverage dependency was added.
+
+ASSISTANT — Progress update
+The new case sends exactly your three fields and checks that `DIVISION_SCALE` stays unchanged. Its setup uses different digit limits and INFO logging so the test demonstrates a real partial update. The README now includes literal paths, full cURL examples, a test-coverage summary, and a fuller OpenAI Codex usage section. I’m verifying the examples and collection now.
+
+EXECUTION RECORD
+Official Postman v2.1 schema validation passed. Verified 17 unique numbered cases, the exact three-field PATCH body, literal README paths/URL, and two syntactically complete cURL commands. Git whitespace checks passed for README and collection changes.
+Started the previously verified packaged Java 21 application on a temporary localhost port with division scale 4. Extracted and executed both actual README cURL examples, substituting only the temporary test-server base URL. PATCH returned HTTP 200, changed the requested three fields, and preserved division scale 4. Calculator POST returned HTTP 200 with result 10.5.
+Executed all exported collection requests and JavaScript tests through the temporary Node harness: 17 cases and 94 checks passed. Verified original pre-collection numeric settings and log level were restored; stopped the temporary server. Report: /tmp/aicalculator-readme-17-collection-results.json. HTTP log: /tmp/aicalculator-readme-17-http.log. The existing Java suite's last recorded verification remains 348 passing cases; it was not rerun because this scope changed only README/collection/transcript, not application or Java test code. No commits, pushes, ZIP packaging, dependency additions, or application changes were made.
+
+ASSISTANT
+Updated both files:
+
+- [README](/home/sigi/IdeaProjects/GitProjects/SigiProject/AICalculator/README.md): literal paths/URL, full cURL examples, coverage summary for 348 Java cases, and expanded OpenAI Codex usage.
+- [Postman collection](/home/sigi/IdeaProjects/GitProjects/SigiProject/AICalculator/postman/AICalculator.postman_collection.json): **17 cases**, including your exact partial PATCH preserving `DIVISION_SCALE`.
+
+**Verified:** all **17 cases / 94 checks** and both README cURL commands passed. Original settings were restored and the test server stopped.
+
+Transcript updated. Changes remain local; no commit or push performed.
+
+USER
+approve, please commit and push the approved changes to GitHub, including runtime log level control, the updated README, the 17-case Postman collection and Transcript.
+
+also add to read me something as:
+
+## Structure
+
+Under `com.sigi.calculator`: `config`, `controller`, `dto`, `service`, `model`, `validation`, `exception`, `filter`, and `logging`. Tests mirror these layers, with shared fixtures under `support`. The service remains independent of HTTP.
+
+## Future improvement — not implemented
+
+add simple UI
+
+ASSISTANT — Progress update
+I’ll add concise Structure and Future improvement sections based on the actual package layout, then commit and push the approved runtime logging, README, Postman, and transcript changes. I’ll check the commit contents and confirm the remote matches afterward. The UI will be documented as a future improvement only.
+
+EXECUTION RECORD
+Read-only inspection confirmed the approved local runtime-log-level changes, updated tests, README, 17-case collection, and transcript. Confirmed four new production files implementing log level/runtime models and the logging adapter/port. Existing verification reports show 348 passing Java cases and 17 collection cases / 94 passing checks. No executable changes were introduced by this publication step, so these checks were not unnecessarily rerun. Remote branch codex/initial-submission remains at 32def1d, matching the local starting commit.
+
+ASSISTANT — Progress update
+The actual base package is `com.sigi.aicalculator`. DTOs are in `controller.dto`, and the request filter is in `logging`. I’ll document those locations without moving code, and add “Add a simple UI for the calculator” under Future improvement — not implemented.
+
+EXECUTION RECORD
+Added README Structure section describing com.sigi.aicalculator/config, controller (controller.dto), service, model, validation, exception, and logging (including the request filter), with mirrored test responsibilities and services independent of HTTP. Did not claim a nonexistent support/filter package or move classes. Added Future improvement — not implemented: Add a simple UI for the calculator. No UI implementation was added.
+Reviewed production diffs for the approved runtime logging update and checked whitespace outside the verbatim transcript. Preparing to stage only approved source/tests/resources, README, Postman collection, and transcript. The personal questionnaire, IDE data, local JDK, and build outputs remain excluded.

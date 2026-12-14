@@ -14,6 +14,7 @@ import com.sigi.aicalculator.controller.dto.ApiErrorResponse;
 import com.sigi.aicalculator.controller.dto.CalculationRequest;
 import com.sigi.aicalculator.controller.dto.CalculationResponse;
 import com.sigi.aicalculator.controller.dto.ConfigResponse;
+import com.sigi.aicalculator.model.ApplicationLogLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,8 +46,12 @@ public final class LogPayloadFormatter {
                 }
                 String name = String.valueOf(entry.getKey());
                 Object value = entry.getValue();
-                boolean supported = List.of("MAX_INTEGER_DIGITS", "MAX_FRACTION_DIGITS", "DIVISION_SCALE").contains(name);
-                fields.put(bounded(name), !supported ? "[redacted]" : numericConfigValue(value));
+                boolean supported = List.of("MAX_INTEGER_DIGITS", "MAX_FRACTION_DIGITS", "DIVISION_SCALE", "LOG_LEVEL").contains(name);
+                Object preview = !supported ? "[redacted]" : name.equals("LOG_LEVEL")
+                        ? (value instanceof String text && ApplicationLogLevel.supportedValues().contains(text)
+                                ? text : "[invalid log level]")
+                        : numericConfigValue(value);
+                fields.put(bounded(name), preview);
             }
         } else {
             return "[input not available]";
@@ -113,7 +118,7 @@ public final class LogPayloadFormatter {
         summary.put("code", error.code());
         summary.put("message", bounded(error.message()));
         if (error.rejectedValue() != null) {
-            summary.put("rejectedValue", error.code().equals("INVALID_CONFIG_TYPE")
+            summary.put("rejectedValue", (error.code().equals("INVALID_CONFIG_TYPE") || error.code().equals("INVALID_LOG_LEVEL"))
                     ? "[redacted invalid value]" : bounded(error.rejectedValue()));
         }
         error.attributes().forEach((name, value) -> {

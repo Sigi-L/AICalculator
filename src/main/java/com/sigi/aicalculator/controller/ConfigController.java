@@ -5,7 +5,7 @@ import java.util.Map;
 import com.sigi.aicalculator.controller.dto.ConfigResponse;
 import com.sigi.aicalculator.service.CalculatorConfigService;
 import com.sigi.aicalculator.service.CalculationRequirementsService;
-import com.sigi.aicalculator.model.CalculatorSettings;
+import com.sigi.aicalculator.model.RuntimeConfiguration;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -28,13 +28,13 @@ public class ConfigController {
 
     @GetMapping
     public ConfigResponse getConfig() {
-        CalculatorSettings settings = configService.getSettings();
-        return ConfigResponse.from(settings, requirementsService.describe(settings));
+        RuntimeConfiguration configuration = configService.getConfiguration();
+        return ConfigResponse.from(configuration, requirementsService.describe(configuration.calculatorSettings()));
     }
 
     @PatchMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ConfigResponse updateConfig(@RequestBody Map<String, Object> updates) {
-        CalculatorSettings settings = configService.updateSettings(updates);
-        return ConfigResponse.from(settings, requirementsService.describe(settings));
+        RuntimeConfiguration configuration = configService.updateConfiguration(updates);
+        return ConfigResponse.from(configuration, requirementsService.describe(configuration.calculatorSettings()));
     }
 }

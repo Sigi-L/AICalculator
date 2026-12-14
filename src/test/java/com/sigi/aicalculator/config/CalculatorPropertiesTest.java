@@ -1,10 +1,13 @@
 package com.sigi.aicalculator.config;
 
 import java.util.Map;
+import com.sigi.aicalculator.model.ApplicationLogLevel;
+import com.sigi.aicalculator.service.ApplicationLogLevelController;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
 import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
@@ -19,6 +22,7 @@ class CalculatorPropertiesTest {
             .withConfiguration(AutoConfigurations.of(
                     ConfigurationPropertiesAutoConfiguration.class, ValidationAutoConfiguration.class))
             .withUserConfiguration(CalculatorConfiguration.class)
+            .withBean(ApplicationLogLevelController.class, () -> level -> { })
             .withPropertyValues("calculator-input.max-operand-length=1200");
 
     @ParameterizedTest
@@ -27,11 +31,12 @@ class CalculatorPropertiesTest {
         contextRunner.withPropertyValues(
                 "calculator.max-integer-digits=" + integerDigits,
                 "calculator.max-fraction-digits=" + fractionDigits,
-                "calculator.division-scale=" + divisionScale)
+                "calculator.division-scale=" + divisionScale,
+                "calculator.log-level=INFO")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(CalculatorProperties.class))
-                            .isEqualTo(new CalculatorProperties(integerDigits, fractionDigits, divisionScale));
+                            .isEqualTo(new CalculatorProperties(integerDigits, fractionDigits, divisionScale, ApplicationLogLevel.INFO));
                 });
     }
 
@@ -59,7 +64,8 @@ class CalculatorPropertiesTest {
     @CsvSource({
             "max-integer-digits, maxIntegerDigits",
             "max-fraction-digits, maxFractionDigits",
-            "division-scale, divisionScale"
+            "division-scale, divisionScale",
+            "log-level, logLevel"
     })
     void rejectsMissingSettings(String property, String field) {
         withDefaultsExcept(property).run(context -> {
@@ -93,12 +99,31 @@ class CalculatorPropertiesTest {
                 });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"DEBUG", "INFO", "WARN", "ERROR"})
+    void bindsSupportedStartupLogLevels(String level) {
+        withDefaultsExcept("log-level").withPropertyValues("calculator.log-level=" + level).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(CalculatorProperties.class).logLevel().name()).isEqualTo(level);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TRACE", "OFF", "VERBOSE"})
+    void rejectsUnsupportedStartupLogLevels(String level) {
+        withDefaultsExcept("log-level").withPropertyValues("calculator.log-level=" + level).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("calculator.log-level");
+        });
+    }
+
     private ApplicationContextRunner withDefaultsExcept(String excludedProperty) {
         ApplicationContextRunner runner = contextRunner;
         for (var entry : Map.of(
                 "max-integer-digits", "12",
                 "max-fraction-digits", "6",
-                "division-scale", "10").entrySet()) {
+                "division-scale", "10",
+                "log-level", "INFO").entrySet()) {
             if (!entry.getKey().equals(excludedProperty)) {
                 runner = runner.withPropertyValues("calculator." + entry.getKey() + "=" + entry.getValue());
             }

@@ -1,90 +1,128 @@
 # AI Calculator
 
-Java 21 / Maven / Spring Boot REST calculator with four operations, configurable
-input limits, automated tests, and trace-ID logging. Services handle arithmetic
-and validation independently of HTTP; configuration uses immutable snapshots.
+Java 21 / Maven / Spring Boot REST calculator with four operations, runtime
+configuration, validation, and trace-ID logging.
 
-## Build and run
+- Git repository: `https://github.com/Sigi-L/AICalculator`
+- Postman collection (from project root): `postman/AICalculator.postman_collection.json`
 
-Requires **JDK 21** and **Maven 3.6.3+**. Set `JAVA_HOME` to JDK 21 and confirm
-`mvn -version`. From the project root:
+## Run
+
+Requires JDK 21 and Maven 3.6.3+. Set `JAVA_HOME` to JDK 21; confirm `mvn -version`.
+From the project root:
 
 ```bash
 mvn clean verify
 java -jar target/aicalculator-0.0.1-SNAPSHOT.jar
 ```
 
-Alternatively: `mvn spring-boot:run`. Base URL: `http://127.0.0.1:8080`; stop with
-Ctrl+C. This workspace has a local JDK at `.tools/jdk-21`, excluded from submission.
-Select JDK 21 for IntelliJ's project SDK and Maven runner.
-JUnit 5 tests cover calculations, validation/errors, configuration/concurrency,
-and logging, using explicit test settings. Reports: `target/surefire-reports/`.
+Alternatively use `mvn spring-boot:run`; stop with Ctrl+C. Base URL:
+`http://127.0.0.1:8080`. The workspace-local JDK `.tools/jdk-21` is not submitted.
+In IntelliJ, select JDK 21 for the project and Maven runner.
 
-## API
+## Structure
 
-Use `Content-Type: application/json`; no authentication is required.
+Under `com.sigi.aicalculator`: `config`, `controller` (DTOs in `controller.dto`),
+`service`, `model`, `validation`, `exception`, and `logging` (including the request
+filter). Tests mirror these responsibilities under `src/test/java`.
+Services remain independent of HTTP.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/calculations` | Calculate with two operands and one operation |
-| GET | `/api/config` | Read effective runtime settings |
-| PATCH | `/api/config` | Update supplied fields; return full configuration |
+## Requests
 
-```json
-{"left":"12.50","operation":"+","right":"-2"}
+No authentication is required. GET `/api/config` returns current settings and
+read-only calculation requirements. PATCH changes only supplied settings.
+
+Update configuration (leaves `DIVISION_SCALE` unchanged):
+
+```bash
+curl --request PATCH 'http://127.0.0.1:8080/api/config' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"MAX_INTEGER_DIGITS":3,"MAX_FRACTION_DIGITS":2,"LOG_LEVEL":"DEBUG"}'
 ```
 
-Returns `{"result":"10.5"}`. Supported operations: `+`, `-`, `*`, `/`.
-Operands are strings with digits, an optional minus, and an optional decimal
-fraction. Scientific notation, commas, spaces, and leading plus signs are rejected.
-Leading integer zeros are ignored; fractional trailing zeros count.
-`BigDecimal` keeps three operations exact; division uses `HALF_UP` rounding.
-Results trim trailing zeros, use plain notation, and are not restricted by input limits.
+Calculate:
 
-Errors identify fields, corrections, and limits/allowed values. Technical parser
-reasons and Java class names stay in trace-linked logs; syntax errors include useful line/column details. Invalid inputs and
-division by zero return HTTP 400. Unexpected failures return a generic 500 and
-are logged with a stack trace; standard HTTP statuses are preserved.
+```bash
+curl --request POST 'http://127.0.0.1:8080/api/calculations' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"left":"12.50","operation":"+","right":"-2"}'
+```
 
-## Configuration and logs
+Returns `{"result":"10.5"}`. Operations: `+`, `-`, `*`, `/`. Operands are decimal
+strings with an optional minus; scientific notation, commas, spaces, and leading
+plus signs are rejected. Leading integer zeros are ignored; fractional zeros count.
+`BigDecimal` keeps addition/subtraction/multiplication exact; division uses
+`HALF_UP`. Results trim trailing zeros and use plain notation. Input limits do not
+restrict results. Invalid input/division by zero returns HTTP 400 with corrections;
+unexpected failures return a generic 500. Standard HTTP statuses are preserved.
 
-Startup values: `src/main/resources/application.properties`.
+## Configuration and logging
 
-| Property | Runtime API field | Default | Range |
+Defaults are in `src/main/resources/application.properties`:
+
+| Property | API field | Default | Allowed |
 |---|---|---:|---|
 | `calculator.max-integer-digits` | `MAX_INTEGER_DIGITS` | 12 | 1–1000 |
 | `calculator.max-fraction-digits` | `MAX_FRACTION_DIGITS` | 6 | 0–100 |
 | `calculator.division-scale` | `DIVISION_SCALE` | 10 | 0–100 |
+| `calculator.log-level` | `LOG_LEVEL` | INFO | DEBUG, INFO, WARN, ERROR |
 | `calculator-input.max-operand-length` | Startup only | 1200 | 1–1200 |
 | `request-logging.max-payload-length` | Startup only | 2048 | 64–16384 |
 
-PATCH example: `{"MAX_FRACTION_DIGITS":4}`. Values must be JSON integers;
-nulls, unknown fields, and empty updates are rejected. Invalid patches change
-nothing. Updates are atomic and in memory; restarting reloads startup settings.
-GET and successful PATCH responses also include read-only `requirements`: required
-fields (`left`, `operation`, `right`), operators, digit/length limits, and computed
-operand bounds. Bounds account for sign/decimal-point length. Send only writable
-settings in PATCH. Each response/calculation uses one snapshot. Invalid startup
-settings prevent startup.
-Override properties with JAR arguments such as `--server.port=8081`.
+Updates are atomic, immediate, and in memory; restarting reloads startup settings.
+Numeric settings require integers, log levels uppercase strings. Nulls, unknown
+fields, empty updates, and invalid values are rejected without applying changes.
+`requirements` is read-only. Invalid startup settings prevent startup. Override
+properties with JAR arguments, for example `--server.port=8081`.
 
-Console logs include inputs, results/errors, status, duration, and a trace ID,
-also returned in `X-Trace-Id` headers and error JSON `traceId`. Previews are safely
-encoded and marked when truncated. Headers/cookies/query values and malformed raw
-bodies are excluded; unknown configuration values are redacted. Context is cleaned up.
+Application logs use DEBUG for technical diagnostics, INFO for summaries, WARN
+for client failures, and ERROR for server failures. The configured level filters
+these events. Trace IDs appear in logs, `X-Trace-Id` headers, and error JSON.
+Previews are bounded/encoded; credentials, query values, and raw malformed bodies
+are excluded. Java/parser internals stay out of user-facing errors.
 
-## Postman
+## Tests and Postman
 
-Import [the collection](postman/AICalculator.postman_collection.json) and adjust
-`baseUrl`. Its **Config** and **Calculator** folders contain 15 cases. Run the
-**whole collection**, starting at 01: scripts sequence setup → calculations →
-rollback checks → restore. Snapshots/restoration use writable settings only.
-Assertions cover responses, requirements, friendly errors, and trace IDs.
+The JUnit 5 suite has **348 passing cases**, using explicit test settings:
+
+| Area | Cases | Main coverage |
+|---|---:|---|
+| Arithmetic and requirements | 59 | Operations, rounding, formatting, operand bounds |
+| Validation | 85 | Formats, digit limits, configuration types/ranges |
+| Startup | 42 | Binding, missing/invalid values, boundaries |
+| Configuration service | 14 | Partial updates, concurrency, rollback/recovery, restart |
+| HTTP API | 114 | Contracts, friendly errors, strict JSON, runtime changes |
+| Logging | 34 | Trace correlation, redaction, levels, truncation, cleanup |
+
+Reports: `target/surefire-reports/`. Line/branch coverage percentage is not measured.
+Import the collection using the path above, adjust `baseUrl`, and run the **whole
+collection from 01**. Its **Config (7)** and **Calculator (10)** folders contain
+17 cases. Scripts apply test settings, verify calculations/errors/rollback, and
+restore the original configuration, including its log level.
 
 ## AI usage
 
-AI assisted with requirements, design, code, tests, and documentation; the developer
-provided feedback and approved each step. [Transcript.txt](Transcript.txt) records
-the conversation; [AGENTS.md](AGENTS.md) contains the working agreement.
-Repository: [Sigi-L/AICalculator](https://github.com/Sigi-L/AICalculator).
-ZIP packaging remains a separate approval step.
+**OpenAI Codex** assisted throughout development in this chat. The developer
+provided the exam requirements, clarified behavior, reviewed design proposals,
+and approved each implementation scope before changes were made.
+
+Codex helped define number formats, limits, rounding, API contracts, error
+responses, runtime configuration, and logging. It proposed the package structure,
+implemented the approved Java/Maven application, and created/refined JUnit 5 and
+Postman checks. It also investigated verification failures, improved diagnostics
+following developer feedback, and maintained documentation.
+
+AI output was checked through Maven tests, packaged-application HTTP checks, and
+execution of exported Postman scripts using a temporary JavaScript harness.
+Repository setup/publication was performed only with explicit approval. The
+developer retains responsibility for final code review and acceptance.
+
+`Transcript.txt` is the single conversation record of prompts, responses,
+feedback, approvals, decisions, and verification notes. `AGENTS.md` contains the
+working agreement. ZIP packaging and further Git updates require separate approval.
+
+## Future improvement — not implemented
+
+Add a simple UI for the calculator.

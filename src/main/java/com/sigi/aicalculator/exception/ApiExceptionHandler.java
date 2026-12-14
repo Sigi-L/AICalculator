@@ -45,7 +45,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException exception,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         Throwable cause = exception.getMostSpecificCause();
-        LOGGER.warn("request_diagnostic detail={}", logFormatter.diagnostic(cause));
+        if (LOGGER.isDebugEnabled()) {
+            LOGGER.debug("request_diagnostic detail={}", logFormatter.diagnostic(cause));
+        }
         ValidationError error = jsonRequestError(cause);
         String code = error.code().equals("MALFORMED_JSON") ? "MALFORMED_JSON" : "INVALID_REQUEST";
         String message = error.code().equals("UNKNOWN_FIELD")

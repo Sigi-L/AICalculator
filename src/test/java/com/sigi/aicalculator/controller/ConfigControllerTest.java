@@ -5,6 +5,7 @@ import java.util.Map;
 import com.sigi.aicalculator.model.CalculatorSettings;
 import com.sigi.aicalculator.service.CalculatorConfigService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -33,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "calculator.max-integer-digits=8",
         "calculator.max-fraction-digits=4",
         "calculator.division-scale=5",
-        "calculator-input.max-operand-length=1200"
+        "calculator-input.max-operand-length=1200", "calculator.log-level=INFO"
 })
 @AutoConfigureMockMvc
 @Import(ConfigControllerTest.FailureController.class)
@@ -47,7 +48,7 @@ class ConfigControllerTest {
 
     @BeforeEach
     void resetExplicitTestSettings() {
-        configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 8, "MAX_FRACTION_DIGITS", 4, "DIVISION_SCALE", 5));
+        configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 8, "MAX_FRACTION_DIGITS", 4, "DIVISION_SCALE", 5, "LOG_LEVEL", "INFO"));
     }
 
     @Test
@@ -55,10 +56,11 @@ class ConfigControllerTest {
         mockMvc.perform(get("/api/config"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.*", hasSize(4)))
+                .andExpect(jsonPath("$.*", hasSize(5)))
                 .andExpect(jsonPath("$.MAX_INTEGER_DIGITS").value(8))
                 .andExpect(jsonPath("$.MAX_FRACTION_DIGITS").value(4))
                 .andExpect(jsonPath("$.DIVISION_SCALE").value(5))
+                .andExpect(jsonPath("$.LOG_LEVEL").value("INFO"))
                 .andExpect(jsonPath("$.requirements.requiredFields", org.hamcrest.Matchers.contains("left", "operation", "right")))
                 .andExpect(jsonPath("$.requirements.fieldType").value("string"))
                 .andExpect(jsonPath("$.requirements.validOperators", org.hamcrest.Matchers.contains("+", "-", "*", "/")))
@@ -75,10 +77,11 @@ class ConfigControllerTest {
         String response = mockMvc.perform(patch("/api/config").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"MAX_FRACTION_DIGITS\":2}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.*", hasSize(4)))
+                .andExpect(jsonPath("$.*", hasSize(5)))
                 .andExpect(jsonPath("$.MAX_INTEGER_DIGITS").value(8))
                 .andExpect(jsonPath("$.MAX_FRACTION_DIGITS").value(2))
                 .andExpect(jsonPath("$.DIVISION_SCALE").value(5))
+                .andExpect(jsonPath("$.LOG_LEVEL").value("INFO"))
                 .andExpect(jsonPath("$.requirements.maximumFractionDigits").value(2))
                 .andExpect(jsonPath("$.requirements.maximumOperand").value("99999999.99"))
                 .andReturn().getResponse().getContentAsString();
@@ -158,7 +161,7 @@ class ConfigControllerTest {
                         .content("{\"MAX_OPERAND_LENGTH\":10}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value("UNKNOWN_SETTING"))
-                .andExpect(jsonPath("$.errors[0].allowedValues", hasSize(3)));
+                .andExpect(jsonPath("$.errors[0].allowedValues", hasSize(4)));
         assertInitialSettings();
     }
 
@@ -241,12 +244,12 @@ class ConfigControllerTest {
     @Test
     void concurrentUpdatesCannotMixSettingsAndRequirementsInGetResponses() throws Exception {
         var finished = new java.util.concurrent.CountDownLatch(1);
-        configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 1, "MAX_FRACTION_DIGITS", 0));
+        configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 1, "MAX_FRACTION_DIGITS", 0));
         try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
             var writer = executor.submit(() -> {
                 while (!finished.await(1, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                    configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 1));
-                    configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 2));
+                    configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 1));
+                    configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 2));
                 }
                 return null;
             });
@@ -266,8 +269,48 @@ class ConfigControllerTest {
         }
     }
 
+    @AfterEach
+    void restoreApplicationLogging() {
+        configService.updateConfiguration(Map.of("LOG_LEVEL", "INFO"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DEBUG", "INFO", "WARN", "ERROR"})
+    void patchUpdatesLogLevelAndPreservesNumericSettings(String level) throws Exception {
+        mockMvc.perform(patch("/api/config").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"LOG_LEVEL\":\"" + level + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.LOG_LEVEL").value(level))
+                .andExpect(jsonPath("$.MAX_INTEGER_DIGITS").value(8))
+                .andExpect(jsonPath("$.MAX_FRACTION_DIGITS").value(4))
+                .andExpect(jsonPath("$.DIVISION_SCALE").value(5))
+                .andExpect(jsonPath("$.requirements.maximumIntegerDigits").value(8));
+        mockMvc.perform(get("/api/config")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.LOG_LEVEL").value(level));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"VERBOSE\"", "\"debug\"", "1", "true", "[]", "{}"})
+    void invalidLogLevelPreventsOtherwiseValidNumericUpdate(String value) throws Exception {
+        mockMvc.perform(patch("/api/config").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"MAX_INTEGER_DIGITS\":2,\"LOG_LEVEL\":" + value + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("LOG_LEVEL"));
+        assertInitialSettings();
+        mockMvc.perform(get("/api/config")).andExpect(jsonPath("$.LOG_LEVEL").value("INFO"));
+    }
+
+    @Test
+    void invalidNumericSettingPreventsOtherwiseValidLogLevelChange() throws Exception {
+        mockMvc.perform(patch("/api/config").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"MAX_INTEGER_DIGITS\":0,\"LOG_LEVEL\":\"DEBUG\"}"))
+                .andExpect(status().isBadRequest());
+        assertInitialSettings();
+        mockMvc.perform(get("/api/config")).andExpect(jsonPath("$.LOG_LEVEL").value("INFO"));
+    }
+
     private void assertInitialSettings() {
-        assertThat(configService.getSettings()).isEqualTo(new CalculatorSettings(8, 4, 5));
+        assertThat(configService.getConfiguration().calculatorSettings()).isEqualTo(new CalculatorSettings(8, 4, 5));
     }
 
     @RestController

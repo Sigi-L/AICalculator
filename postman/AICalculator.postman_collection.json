@@ -1,9 +1,9 @@
 {
   "info": {
     "_postman_id": "97177a0a-838a-44ef-9f0f-b632036990d8",
-    "name": "AICalculator — 15 main cases",
+    "name": "AICalculator — 17 main cases",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run the entire collection, starting at request 01. Config and Calculator folders group endpoints; scripts preserve the numbered execution order across folders: capture/apply settings, calculator cases, rollback checks, restore. Run the whole collection rather than an individual folder for the complete workflow. Requirements are read-only; snapshot/restore sends only the three writable settings. Set baseUrl for your running app."
+    "description": "Run the whole collection starting at 01. The workflow captures originals, applies a distinct baseline, tests a literal partial PATCH (MAX_INTEGER_DIGITS=3, MAX_FRACTION_DIGITS=2, LOG_LEVEL=DEBUG) while preserving DIVISION_SCALE, runs calculator cases and rejected-update checks, then restores all four original writable settings. Requirements remain read-only. Set baseUrl for your running app."
   },
   "auth": {
     "type": "noauth"
@@ -16,12 +16,17 @@
     },
     {
       "key": "testConfig",
-      "value": "{\"MAX_INTEGER_DIGITS\":3,\"MAX_FRACTION_DIGITS\":2,\"DIVISION_SCALE\":2}",
+      "value": "{\"MAX_INTEGER_DIGITS\":3,\"MAX_FRACTION_DIGITS\":2,\"DIVISION_SCALE\":2,\"LOG_LEVEL\":\"DEBUG\"}",
       "type": "string"
     },
     {
       "key": "originalConfig",
       "value": "",
+      "type": "string"
+    },
+    {
+      "key": "setupConfig",
+      "value": "{\"MAX_INTEGER_DIGITS\":4,\"MAX_FRACTION_DIGITS\":3,\"DIVISION_SCALE\":2,\"LOG_LEVEL\":\"INFO\"}",
       "type": "string"
     }
   ],
@@ -51,6 +56,7 @@
           "        pm.expect(body.requirements.validOperators).to.eql([\"+\",\"-\",\"*\",\"/\"]);",
           "        pm.expect(body.requirements.maximumIntegerDigits).to.equal(body.MAX_INTEGER_DIGITS);",
           "        pm.expect(body.requirements.maximumFractionDigits).to.equal(body.MAX_FRACTION_DIGITS);",
+          "        pm.expect([\"DEBUG\",\"INFO\",\"WARN\",\"ERROR\"]).to.include(body.LOG_LEVEL);",
           "    });",
           "}",
           "if (pm.response.code >= 400) {",
@@ -65,10 +71,10 @@
   "item": [
     {
       "name": "Config",
-      "description": "Configuration setup, rollback checks, and restoration. Run the whole collection to include the Calculator cases before cleanup.",
+      "description": "Seven cases covering baseline setup, an explicit partial update preserving division scale, invalid numeric/log-level updates, rollback, and restoration. Run the whole collection for the complete workflow.",
       "item": [
         {
-          "name": "01 — Get and save original configuration",
+          "name": "01 — GET — Returns settings and requirements; saves original configuration",
           "request": {
             "method": "GET",
             "header": [],
@@ -92,11 +98,11 @@
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
                   "if (pm.response.code === 200) {",
                   "    const body = pm.response.json();",
-                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE, LOG_LEVEL:body.LOG_LEVEL};",
                   "    pm.collectionVariables.set(\"originalConfig\", JSON.stringify(writable));",
                   "}",
                   "pm.test(\"Settings and read-only requirements returned\", function () {",
-                  "    pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"DIVISION_SCALE\",\"MAX_FRACTION_DIGITS\",\"MAX_INTEGER_DIGITS\",\"requirements\"]);",
+                  "    pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"DIVISION_SCALE\",\"LOG_LEVEL\",\"MAX_FRACTION_DIGITS\",\"MAX_INTEGER_DIGITS\",\"requirements\"]);",
                   "});",
                   "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000002\");"
                 ]
@@ -106,7 +112,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000001"
         },
         {
-          "name": "02 — Apply explicit test configuration",
+          "name": "02 — PATCH — Applies baseline limits and INFO before partial update",
           "request": {
             "method": "PATCH",
             "header": [
@@ -118,13 +124,14 @@
             "url": "{{baseUrl}}/api/config",
             "body": {
               "mode": "raw",
-              "raw": "{{testConfig}}",
+              "raw": "{{setupConfig}}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Establishes a distinct baseline so request 03 demonstrates actual digit/log-level changes while preserving division scale."
           },
           "event": [
             {
@@ -142,16 +149,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Test configuration applied\", function () {",
+                  "pm.test(\"Baseline configuration applied\", function () {",
                   "    const body = pm.response.json();",
-                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
-                  "    pm.expect(writable).to.eql(JSON.parse(pm.collectionVariables.get(\"testConfig\")));",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE, LOG_LEVEL:body.LOG_LEVEL};",
+                  "    pm.expect(writable).to.eql(JSON.parse(pm.collectionVariables.get(\"setupConfig\")));",
                   "});",
                   "pm.test(\"Operand bounds match explicit test settings\", function () {",
-                  "    pm.expect(pm.response.json().requirements.minimumOperand).to.equal(\"-999.99\");",
-                  "    pm.expect(pm.response.json().requirements.maximumOperand).to.equal(\"999.99\");",
+                  "    pm.expect(pm.response.json().requirements.minimumOperand).to.equal(\"-9999.999\");",
+                  "    pm.expect(pm.response.json().requirements.maximumOperand).to.equal(\"9999.999\");",
                   "});",
-                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000003\");"
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000017\");"
                 ]
               }
             }
@@ -159,7 +166,58 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000002"
         },
         {
-          "name": "13 — Invalid partial update changes nothing",
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000017",
+          "name": "03 — PATCH — Changes digit limits and enables DEBUG; preserves division scale",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/config",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Updates exactly the three supplied fields. DIVISION_SCALE is omitted and must retain the baseline value 2 during the collection run.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"MAX_INTEGER_DIGITS\": 3,\n  \"MAX_FRACTION_DIGITS\": 2,\n  \"LOG_LEVEL\": \"DEBUG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Supplied digit limits and level updated\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.MAX_INTEGER_DIGITS).to.equal(3);",
+                  "    pm.expect(body.MAX_FRACTION_DIGITS).to.equal(2);",
+                  "    pm.expect(body.LOG_LEVEL).to.equal(\"DEBUG\");",
+                  "});",
+                  "pm.test(\"Omitted division scale preserved\", function () { pm.expect(pm.response.json().DIVISION_SCALE).to.equal(2); });",
+                  "pm.test(\"Derived requirements reflect updated digits\", function () {",
+                  "    pm.expect(pm.response.json().requirements.maximumOperand).to.equal(\"999.99\");",
+                  "    pm.expect(pm.response.json().requirements.minimumOperand).to.equal(\"-999.99\");",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000003\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14 — PATCH — Rejects invalid division scale; preserves all settings",
           "request": {
             "method": "PATCH",
             "header": [
@@ -169,10 +227,10 @@
               }
             ],
             "url": "{{baseUrl}}/api/config",
-            "description": "The valid integer-digit update must also be rejected because DIVISION_SCALE is invalid. Request 14 checks rollback.",
+            "description": "The invalid division scale must reject numeric and log-level changes together. Request 16 verifies rollback.",
             "body": {
               "mode": "raw",
-              "raw": "{\"MAX_INTEGER_DIGITS\":2,\"DIVISION_SCALE\":101}",
+              "raw": "{\"MAX_INTEGER_DIGITS\":2,\"DIVISION_SCALE\":101,\"LOG_LEVEL\":\"ERROR\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -192,7 +250,7 @@
                   "    const detail = pm.response.json().errors.find(function (e) { return e.field === \"DIVISION_SCALE\" && e.code === \"CONFIG_OUT_OF_RANGE\"; });",
                   "    pm.expect(Boolean(detail && detail.message)).to.equal(true);",
                   "});",
-                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000014\");"
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000016\");"
                 ]
               }
             }
@@ -200,7 +258,49 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000013"
         },
         {
-          "name": "14 — Verify invalid update rollback",
+          "name": "15 — PATCH — Rejects invalid log level; preserves limits and logging",
+          "id": "6e504cc3-5b93-4ee0-8c79-000000000016",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/config",
+            "description": "A valid numeric change must also be rejected when LOG_LEVEL is invalid. Request 16 confirms that all settings remain unchanged.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"MAX_INTEGER_DIGITS\":2,\"LOG_LEVEL\":\"VERBOSE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Invalid level explained with supported values\", function () {",
+                  "    pm.expect(pm.response.json().code).to.equal(\"VALIDATION_FAILED\");",
+                  "    const detail = pm.response.json().errors.find(function (e) { return e.field === \"LOG_LEVEL\"; });",
+                  "    pm.expect(detail.code).to.equal(\"INVALID_LOG_LEVEL\");",
+                  "    pm.expect(detail.allowedValues).to.eql([\"DEBUG\",\"INFO\",\"WARN\",\"ERROR\"]);",
+                  "});",
+                  "pm.execution.setNextRequest(\"6e504cc3-5b93-4ee0-8c79-000000000014\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16 — GET — Confirms rejected patches left all settings unchanged",
           "request": {
             "method": "GET",
             "header": [],
@@ -215,7 +315,7 @@
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
                   "pm.test(\"All test settings unchanged\", function () {",
                   "    const body = pm.response.json();",
-                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE, LOG_LEVEL:body.LOG_LEVEL};",
                   "    pm.expect(writable).to.eql(JSON.parse(pm.collectionVariables.get(\"testConfig\")));",
                   "});",
                   "pm.test(\"Operand bounds match explicit test settings\", function () {",
@@ -230,7 +330,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000014"
         },
         {
-          "name": "15 — Restore original configuration",
+          "name": "17 — PATCH — Restores original settings and log level",
           "request": {
             "method": "PATCH",
             "header": [
@@ -268,7 +368,7 @@
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
                   "pm.test(\"Original settings restored\", function () {",
                   "    const body = pm.response.json();",
-                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE};",
+                  "    const writable = {MAX_INTEGER_DIGITS:body.MAX_INTEGER_DIGITS, MAX_FRACTION_DIGITS:body.MAX_FRACTION_DIGITS, DIVISION_SCALE:body.DIVISION_SCALE, LOG_LEVEL:body.LOG_LEVEL};",
                   "    pm.expect(writable).to.eql(JSON.parse(pm.collectionVariables.get(\"originalConfig\")));",
                   "});",
                   "pm.execution.setNextRequest(null);"
@@ -282,10 +382,10 @@
     },
     {
       "name": "Calculator",
-      "description": "Four operations and main calculation errors. The whole-collection run applies explicit test settings first.",
+      "description": "Ten arithmetic/validation cases, run after the explicit partial PATCH establishes the test settings.",
       "item": [
         {
-          "name": "03 — Addition and trailing-zero formatting",
+          "name": "04 — POST — Adds decimals and trims trailing zeros to 10.5",
           "request": {
             "method": "POST",
             "header": [
@@ -323,7 +423,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000003"
         },
         {
-          "name": "04 — Subtraction with negative result",
+          "name": "05 — POST — Subtracts and returns a negative result (-3)",
           "request": {
             "method": "POST",
             "header": [
@@ -361,7 +461,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000004"
         },
         {
-          "name": "05 — Multiplication with negative operands",
+          "name": "06 — POST — Multiplies negative operands and returns 10",
           "request": {
             "method": "POST",
             "header": [
@@ -399,7 +499,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000005"
         },
         {
-          "name": "06 — Division with configured rounding",
+          "name": "07 — POST — Divides 1 by 3 using configured scale (0.33)",
           "request": {
             "method": "POST",
             "header": [
@@ -437,7 +537,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000006"
         },
         {
-          "name": "07 — Division by zero",
+          "name": "08 — POST — Rejects division by zero with a corrective error",
           "request": {
             "method": "POST",
             "header": [
@@ -477,7 +577,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000007"
         },
         {
-          "name": "08 — Missing operand",
+          "name": "09 — POST — Rejects a missing right operand",
           "request": {
             "method": "POST",
             "header": [
@@ -517,7 +617,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000008"
         },
         {
-          "name": "09 — Unsupported operation",
+          "name": "10 — POST — Rejects unsupported operation and lists valid symbols",
           "request": {
             "method": "POST",
             "header": [
@@ -560,7 +660,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000009"
         },
         {
-          "name": "10 — Scientific notation and decimal comma rejected",
+          "name": "11 — POST — Rejects scientific notation and decimal comma together",
           "request": {
             "method": "POST",
             "header": [
@@ -598,7 +698,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000010"
         },
         {
-          "name": "11 — Integer and fractional digit limits",
+          "name": "12 — POST — Reports both integer and fractional digit limit errors",
           "request": {
             "method": "POST",
             "header": [
@@ -639,7 +739,7 @@
           "id": "6e504cc3-5b93-4ee0-8c79-000000000011"
         },
         {
-          "name": "12 — Numeric JSON operand rejected",
+          "name": "13 — POST — Rejects numeric JSON operand; requires a string",
           "request": {
             "method": "POST",
             "header": [

@@ -11,6 +11,8 @@ import java.util.stream.Stream;
 import com.sigi.aicalculator.exception.CalculatorException;
 import com.sigi.aicalculator.exception.ValidationError;
 import com.sigi.aicalculator.model.CalculatorSettings;
+import com.sigi.aicalculator.model.ApplicationLogLevel;
+import com.sigi.aicalculator.model.RuntimeConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -24,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class SettingsValidatorTest {
 
     private final SettingsValidator validator = new SettingsValidator();
-    private final CalculatorSettings initial = new CalculatorSettings(8, 4, 5);
+    private final RuntimeConfiguration initial = new RuntimeConfiguration(new CalculatorSettings(8, 4, 5), ApplicationLogLevel.INFO);
 
     @ParameterizedTest
     @CsvSource({
@@ -36,7 +38,7 @@ class SettingsValidatorTest {
             "DIVISION_SCALE, 100, 8, 4, 100"
     })
     void mergesPartialUpdatesAtAllowedBoundaries(String field, int value, int integers, int fractions, int scale) {
-        assertThat(validator.mergeAndValidate(initial, Map.of(field, value)))
+        assertThat(validator.mergeAndValidate(initial, Map.of(field, value)).calculatorSettings())
                 .isEqualTo(new CalculatorSettings(integers, fractions, scale));
     }
 
@@ -94,7 +96,7 @@ class SettingsValidatorTest {
             assertThat(detail.field()).isEqualTo(field);
             assertThat(detail.code()).isEqualTo("UNKNOWN_SETTING");
             assertThat(detail.details()).containsEntry("allowedValues",
-                    List.of("MAX_INTEGER_DIGITS", "MAX_FRACTION_DIGITS", "DIVISION_SCALE"));
+                    List.of("MAX_INTEGER_DIGITS", "MAX_FRACTION_DIGITS", "DIVISION_SCALE", "LOG_LEVEL"));
         });
     }
 
@@ -123,7 +125,7 @@ class SettingsValidatorTest {
     @Test
     void acceptsIntegralRepresentationsWithoutOverflow() {
         assertThat(validator.mergeAndValidate(initial, Map.of(
-                "MAX_INTEGER_DIGITS", 10L, "MAX_FRACTION_DIGITS", BigInteger.valueOf(2), "DIVISION_SCALE", (short) 3)))
+                "MAX_INTEGER_DIGITS", 10L, "MAX_FRACTION_DIGITS", BigInteger.valueOf(2), "DIVISION_SCALE", (short) 3)).calculatorSettings())
                 .isEqualTo(new CalculatorSettings(10, 2, 3));
     }
 
@@ -133,4 +135,50 @@ class SettingsValidatorTest {
                 () -> validator.mergeAndValidate(initial, Map.of("DIVISION_SCALE", new BigInteger("9".repeat(40)))));
         assertThat(error.errors()).extracting(ValidationError::code).containsExactly("CONFIG_OUT_OF_RANGE");
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"DEBUG", "INFO", "WARN", "ERROR"})
+    void acceptsSupportedLogLevelsWithoutChangingNumericSettings(String value) {
+        RuntimeConfiguration result = validator.mergeAndValidate(initial, Map.of("LOG_LEVEL", value));
+        assertThat(result.logLevel().name()).isEqualTo(value);
+        assertThat(result.calculatorSettings()).isEqualTo(initial.calculatorSettings());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "debug", " DEBUG", "INFO ", "TRACE", "OFF", "VERBOSE"})
+    void rejectsInvalidLogLevelsWithAllowedValues(String value) {
+        CalculatorException error = assertThrows(CalculatorException.class,
+                () -> validator.mergeAndValidate(initial, Map.of("LOG_LEVEL", value)));
+        assertThat(error.errors()).singleElement().satisfies(detail -> {
+            assertThat(detail.field()).isEqualTo("LOG_LEVEL");
+            assertThat(detail.code()).isEqualTo("INVALID_LOG_LEVEL");
+            assertThat(detail.details()).containsEntry("allowedValues", List.of("DEBUG", "INFO", "WARN", "ERROR"));
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonLogLevelValues")
+    void rejectsNonStringLogLevels(Object value) {
+        CalculatorException error = assertThrows(CalculatorException.class,
+                () -> validator.mergeAndValidate(initial, Map.of("LOG_LEVEL", value)));
+        assertThat(error.errors()).singleElement().satisfies(detail -> {
+            assertThat(detail.code()).isEqualTo("INVALID_CONFIG_TYPE");
+            assertThat(detail.details()).containsEntry("expectedType", "string");
+        });
+    }
+
+    static Stream<Arguments> nonLogLevelValues() {
+        return Stream.of(1, true, List.of("DEBUG"), Map.of("level", "DEBUG")).map(Arguments::of);
+    }
+
+    @Test
+    void rejectsExplicitNullLogLevelAndAggregatesIndependentErrors() {
+        CalculatorException error = assertThrows(CalculatorException.class,
+                () -> validator.mergeAndValidate(initial, Collections.singletonMap("LOG_LEVEL", null)));
+        assertThat(error.errors()).extracting(ValidationError::code).containsExactly("CONFIG_VALUE_REQUIRED");
+        error = assertThrows(CalculatorException.class,
+                () -> validator.mergeAndValidate(initial, Map.of("MAX_INTEGER_DIGITS", 0, "LOG_LEVEL", "VERBOSE")));
+        assertThat(error.errors()).extracting(ValidationError::code)
+                .containsExactly("CONFIG_OUT_OF_RANGE", "INVALID_LOG_LEVEL");
+    }
+
 }

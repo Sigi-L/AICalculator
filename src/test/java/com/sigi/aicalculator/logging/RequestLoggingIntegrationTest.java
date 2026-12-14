@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "calculator.max-integer-digits=8", "calculator.max-fraction-digits=4", "calculator.division-scale=5",
-        "calculator-input.max-operand-length=1200", "request-logging.max-payload-length=1024"
+        "calculator-input.max-operand-length=1200", "calculator.log-level=INFO", "request-logging.max-payload-length=1024"
 })
 @AutoConfigureMockMvc
 @Import(RequestLoggingIntegrationTest.LoggingFailureController.class)
@@ -61,7 +61,7 @@ class RequestLoggingIntegrationTest {
 
     @BeforeEach
     void captureLogs() {
-        configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 8, "MAX_FRACTION_DIGITS", 4, "DIVISION_SCALE", 5));
+        configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 8, "MAX_FRACTION_DIGITS", 4, "DIVISION_SCALE", 5, "LOG_LEVEL", "INFO"));
         appender.start();
         logger.addAppender(appender);
     }
@@ -70,6 +70,7 @@ class RequestLoggingIntegrationTest {
     void stopCapture() {
         logger.detachAppender(appender);
         appender.stop();
+        configService.updateConfiguration(Map.of("LOG_LEVEL", "INFO"));
         assertThat(MDC.get("traceId")).isNull();
         assertThat(MDC.get(RequestLoggingFilter.INPUT_KEY)).isNull();
         assertThat(MDC.get(RequestLoggingFilter.OUTCOME_KEY)).isNull();
@@ -193,6 +194,7 @@ class RequestLoggingIntegrationTest {
 
     @Test
     void unknownFieldReturnsFriendlyCorrectionAndLogsTechnicalTargetWithSameTraceId() throws Exception {
+        configService.updateConfiguration(Map.of("LOG_LEVEL", "DEBUG"));
         var response = mockMvc.perform(post("/api/calculations").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"left1\":\"do-not-log-unknown-value\",\"operation\":\"-\",\"right\":\"2\"}"))
                 .andExpect(status().isBadRequest())
@@ -205,6 +207,62 @@ class RequestLoggingIntegrationTest {
                 .doesNotContain("do-not-log-unknown-value");
         assertCorrelated(traceId);
         assertThat(appender.list.stream().filter(event -> event.getThrowableProxy() != null).count()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DEBUG, true, true", "INFO, true, true", "WARN, false, true", "ERROR, false, false"})
+    void runtimeLevelImmediatelyFiltersSummariesAndFailures(String level, boolean infoEnabled, boolean warnEnabled)
+            throws Exception {
+        mockMvc.perform(patch("/api/config").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"LOG_LEVEL\":\"" + level + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.LOG_LEVEL").value(level));
+        appender.list.clear();
+        mockMvc.perform(post("/api/calculations").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"left\":\"1\",\"operation\":\"+\",\"right\":\"2\"}"))
+                .andExpect(status().isOk());
+        assertThat(appender.list.stream().anyMatch(event -> event.getLevel() == Level.INFO
+                && event.getFormattedMessage().startsWith("request_completed"))).isEqualTo(infoEnabled);
+        appender.list.clear();
+        mockMvc.perform(post("/api/calculations").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"left\":\"1\",\"operation\":\"/\",\"right\":\"0\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(appender.list.stream().anyMatch(event -> event.getLevel() == Level.WARN
+                && event.getFormattedMessage().startsWith("request_completed"))).isEqualTo(warnEnabled);
+        appender.list.clear();
+        mockMvc.perform(get("/test/logging-failure")).andExpect(status().isInternalServerError());
+        assertThat(appender.list.stream().filter(event -> event.getThrowableProxy() != null).count()).isEqualTo(1);
+        assertThat(appender.list.stream().anyMatch(event -> event.getLevel() == Level.ERROR
+                && event.getFormattedMessage().startsWith("request_completed"))).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DEBUG, true", "INFO, false", "WARN, false", "ERROR, false"})
+    void technicalRequestDiagnosticsAreVisibleOnlyAtDebug(String level, boolean diagnosticExpected) throws Exception {
+        mockMvc.perform(patch("/api/config").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"LOG_LEVEL\":\"" + level + "\"}"))
+                .andExpect(status().isOk());
+        appender.list.clear();
+        var response = mockMvc.perform(post("/api/calculations").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"left1\":\"1\",\"operation\":\"+\",\"right\":\"2\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].reason").doesNotExist()).andReturn().getResponse();
+        assertThat(mapper.readTree(response.getContentAsString()).get("traceId").asText())
+                .isEqualTo(response.getHeader("X-Trace-Id"));
+        var diagnostics = appender.list.stream().filter(event -> event.getFormattedMessage().startsWith("request_diagnostic")).toList();
+        assertThat(!diagnostics.isEmpty()).isEqualTo(diagnosticExpected);
+        assertThat(diagnostics).allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+    }
+
+    @Test
+    void changingApplicationLevelDoesNotChangeFrameworkOrRootLoggers() throws Exception {
+        Logger framework = (Logger) LoggerFactory.getLogger("org.springframework.web");
+        Level rootBefore = logger.getEffectiveLevel();
+        Level frameworkBefore = framework.getEffectiveLevel();
+        mockMvc.perform(patch("/api/config").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"LOG_LEVEL\":\"ERROR\"}"))
+                .andExpect(status().isOk());
+        assertThat(logger.getEffectiveLevel()).isEqualTo(rootBefore);
+        assertThat(framework.getEffectiveLevel()).isEqualTo(frameworkBefore);
     }
 
     private void assertCorrelated(String traceId) {

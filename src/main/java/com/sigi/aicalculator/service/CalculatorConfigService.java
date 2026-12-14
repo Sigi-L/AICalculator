@@ -4,31 +4,55 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import com.sigi.aicalculator.model.CalculatorSettings;
+import com.sigi.aicalculator.model.ApplicationLogLevel;
+import com.sigi.aicalculator.model.RuntimeConfiguration;
 import com.sigi.aicalculator.validation.SettingsValidator;
 
 public final class CalculatorConfigService {
 
     private final SettingsValidator validator;
-    private volatile CalculatorSettings currentSettings;
+    private final ApplicationLogLevelController logLevels;
+    private RuntimeConfiguration currentConfiguration;
 
-    public CalculatorConfigService(CalculatorSettings initialSettings, SettingsValidator validator) {
+    public CalculatorConfigService(RuntimeConfiguration initialConfiguration, SettingsValidator validator,
+                                   ApplicationLogLevelController logLevels) {
         this.validator = Objects.requireNonNull(validator);
-        Objects.requireNonNull(initialSettings, "Initial settings must be supplied");
-        this.currentSettings = validator.mergeAndValidate(initialSettings, Map.of(
-                "MAX_INTEGER_DIGITS", initialSettings.maxIntegerDigits(),
-                "MAX_FRACTION_DIGITS", initialSettings.maxFractionDigits(),
-                "DIVISION_SCALE", initialSettings.divisionScale()));
+        this.logLevels = Objects.requireNonNull(logLevels);
+        Objects.requireNonNull(initialConfiguration, "Initial configuration must be supplied");
+        var settings = initialConfiguration.calculatorSettings();
+        this.currentConfiguration = validator.mergeAndValidate(initialConfiguration, Map.of(
+                "MAX_INTEGER_DIGITS", settings.maxIntegerDigits(),
+                "MAX_FRACTION_DIGITS", settings.maxFractionDigits(),
+                "DIVISION_SCALE", settings.divisionScale(),
+                "LOG_LEVEL", initialConfiguration.logLevel().name()));
+        logLevels.apply(currentConfiguration.logLevel());
     }
 
-    public CalculatorSettings getSettings() {
-        return currentSettings;
+    public synchronized RuntimeConfiguration getConfiguration() {
+        return currentConfiguration;
     }
 
-    public synchronized CalculatorSettings updateSettings(Map<String, ?> updates) {
+    public synchronized RuntimeConfiguration updateConfiguration(Map<String, ?> updates) {
         Map<String, ?> suppliedFields = updates == null ? null : new LinkedHashMap<>(updates);
-        CalculatorSettings candidate = validator.mergeAndValidate(currentSettings, suppliedFields);
-        currentSettings = candidate;
+        RuntimeConfiguration candidate = validator.mergeAndValidate(currentConfiguration, suppliedFields);
+        if (candidate.logLevel() != currentConfiguration.logLevel()) {
+            applyLogLevel(candidate.logLevel());
+        }
+        currentConfiguration = candidate;
         return candidate;
+    }
+
+    private void applyLogLevel(ApplicationLogLevel level) {
+        try {
+            logLevels.apply(level);
+        } catch (RuntimeException failure) {
+            try {
+                logLevels.apply(currentConfiguration.logLevel());
+            } catch (RuntimeException recoveryFailure) {
+                failure.addSuppressed(recoveryFailure);
+                throw new IllegalStateException("Log level update and restoration failed; configuration was not published", failure);
+            }
+            throw new IllegalStateException("Log level update failed; previous configuration was restored", failure);
+        }
     }
 }

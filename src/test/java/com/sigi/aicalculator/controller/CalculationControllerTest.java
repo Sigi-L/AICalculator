@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "calculator.max-integer-digits=8",
         "calculator.max-fraction-digits=4",
         "calculator.division-scale=5",
-        "calculator-input.max-operand-length=1200"
+        "calculator-input.max-operand-length=1200", "calculator.log-level=INFO"
 })
 @AutoConfigureMockMvc
 class CalculationControllerTest {
@@ -54,7 +54,7 @@ class CalculationControllerTest {
 
     @BeforeEach
     void resetExplicitTestSettings() {
-        configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 8, "MAX_FRACTION_DIGITS", 4, "DIVISION_SCALE", 5));
+        configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 8, "MAX_FRACTION_DIGITS", 4, "DIVISION_SCALE", 5, "LOG_LEVEL", "INFO"));
     }
 
     @ParameterizedTest
@@ -230,12 +230,12 @@ class CalculationControllerTest {
 
     @Test
     void readsOneConsistentConfigurationDuringConcurrentUpdates() throws Exception {
-        configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 2, "DIVISION_SCALE", 2));
+        configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 2, "DIVISION_SCALE", 2));
         try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
             var writer = executor.submit(() -> {
                 for (int iteration = 0; iteration < 100; iteration++) {
-                    configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 1, "DIVISION_SCALE", 1));
-                    configService.updateSettings(Map.of("MAX_INTEGER_DIGITS", 2, "DIVISION_SCALE", 2));
+                    configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 1, "DIVISION_SCALE", 1));
+                    configService.updateConfiguration(Map.of("MAX_INTEGER_DIGITS", 2, "DIVISION_SCALE", 2));
                 }
             });
             for (int iteration = 0; iteration < 40; iteration++) {
