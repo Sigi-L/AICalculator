@@ -86,4 +86,5 @@ Assertions cover responses, requirements, friendly errors, and trace IDs.
 AI assisted with requirements, design, code, tests, and documentation; the developer
 provided feedback and approved each step. [Transcript.txt](Transcript.txt) records
 the conversation; [AGENTS.md](AGENTS.md) contains the working agreement.
-GitHub publication and ZIP packaging require separate approval.
+Repository: [Sigi-L/AICalculator](https://github.com/Sigi-L/AICalculator).
+ZIP packaging remains a separate approval step.

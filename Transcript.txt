@@ -1036,3 +1036,25 @@ GitHub authentication is working. I’ll prepare the initial commit from the sou
 
 EXECUTION RECORD
 Added the exact questionnaire filename and /.idea/ to .gitignore; verified the PDF remains on disk. Existing .tools/ and target/ exclusions remain. Preparing the authorized initial Git commit and public repository publication; no ZIP packaging is included.
+
+EXECUTION RECORD
+Initialized Git on codex/initial-submission (the configured branch prefix). Explicitly staged only .gitignore, AGENTS.md, README.md, Transcript.txt, pom.xml, src/, and postman/. Verified 49 staged source/text files; no PDF, .idea/, .tools/, or target/ content was staged. git check-ignore confirmed all excluded paths, and the questionnaire remains on disk. Whitespace checks passed for submitted files; transcript whitespace was preserved verbatim.
+Created initial commit a504744: Implement calculator REST API with configuration, tests, and documentation. Created public GitHub repository https://github.com/Sigi-L/AICalculator and successfully pushed codex/initial-submission with upstream tracking. GitHub API confirmed visibility PUBLIC and default branch codex/initial-submission. The local working tree was clean after the initial push.
+
+ASSISTANT — Progress update
+The public repository is created and the initial code commit is pushed to [Sigi-L/AICalculator](https://github.com/Sigi-L/AICalculator), on `codex/initial-submission`. The PDF, IDE files, local JDK, and build output were excluded.
+
+I’ll now sync the publication record in the transcript and verify that the local and remote commits match.
+
+EXECUTION RECORD
+Updated the README with the repository link. Prepared this final publication record and response for a documentation/transcript sync commit. The sync will be pushed and local/remote commit equality checked before returning the response. No application code changed after the passing 298-test Java verification and 15-case/81-assertion collection verification. ZIP packaging is not part of this authorization.
+
+ASSISTANT
+Published to [Sigi-L/AICalculator](https://github.com/Sigi-L/AICalculator).
+
+- Branch: `codex/initial-submission`
+- The questionnaire PDF is ignored and remains local.
+- README, tests, Postman folders, and transcript are included.
+- Verification: **298 Java tests** and **15 collection cases / 81 assertions** passed.
+
+Ready for your final checks and code review. ZIP packaging remains separate.
